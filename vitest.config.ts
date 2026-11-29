@@ -21,6 +21,8 @@ export default defineConfig({
     exclude: [
       // https://vitest.dev/config/#exclude
       "**/node_modules/**",
+      // other repositories linked for reference (symlinks, see __linked.json), their tests are not ours
+      "__linked/**",
       // "jasmine/**",
       // "pages/encryptor/aes.jasmine.unit.js",
     ],

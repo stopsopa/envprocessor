@@ -1,10 +1,23 @@
 [![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg)](https://www.typescriptlang.org/)
 [![Tests](https://github.com/stopsopa/envprocessor/actions/workflows/tests.yml/badge.svg)](https://github.com/stopsopa/envprocessor/actions/workflows/tests.yml)
+[![Rust binary](https://github.com/stopsopa/envprocessor/actions/workflows/rust.yml/badge.svg)](https://github.com/stopsopa/envprocessor/actions/workflows/rust.yml)
 [![npm version](https://badge.fury.io/js/envprocessor.svg)](https://badge.fury.io/js/envprocessor)
 [![npm version](https://shields.io/npm/v/envprocessor)](https://www.npmjs.com/package/envprocessor)
 [![NpmLicense](https://img.shields.io/npm/l/envprocessor.svg)](https://github.com/stopsopa/envprocessor/blob/master/LICENSE)
 ![jest coverage](https://stopsopa.github.io/envprocessor/coverage/coverage-badge.svg)
 [![dependencies](https://depx.co/api/badge/envprocessor)](https://depx.co/pkg/envprocessor)
+
+# Contents
+
+- [The problem](#the-problem)
+- [The solution](#the-solution)
+- [Step 1: generate `preprocessed.js` (command line tool)](#step-1-generate-preprocessedjs-command-line-tool)
+  - [TypeScript version, from npm](#typescript-version-from-npm): [README_TS.md](README_TS.md)
+  - [Rust version, a binary from the release page](#rust-version-a-binary-from-the-release-page): [README_RUST.md](README_RUST.md)
+  - [The mask](#the-mask)
+- [Step 2: load it before the bundle](#step-2-load-it-before-the-bundle)
+- [Step 3: read the variables in the browser (library)](#step-3-read-the-variables-in-the-browser-library)
+- [Demo](#demo)
 
 # The problem
 
@@ -45,7 +58,115 @@ window.process = {
 };
 ```
 
-This script have to be loaded before our bundled code assembled by given framework during build time, so like (just example):
+It takes three steps, and `envprocessor` has a part for each of them:
+
+| Step                                                                                      | When                                                          | What does it                                                                           |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [1. generate `preprocessed.js`](#step-1-generate-preprocessedjs-command-line-tool)        | just before the app starts in the final environment (pod, VM) | command line tool `envprocessor`: [TypeScript](README_TS.md) or [Rust](README_RUST.md) |
+| [2. load it before the bundle](#step-2-load-it-before-the-bundle)                         | in the main HTML file                                         | one `<script>` tag                                                                     |
+| [3. read the variables in the browser](#step-3-read-the-variables-in-the-browser-library) | in your code                                                  | library `envprocessor` from npm: `get()`, `getThrow()`, `getIntegerDefault()`...       |
+
+# Step 1: generate `preprocessed.js` (command line tool)
+
+Important thing to understand is that natural point where building/generating `dist/preprocessed.js` have to happen is just before launching the app in the final environment (e.g. in the container or in the K8S pod), because only there the final values of env vars are visible.
+
+Normally our pod will be defined with entrypoint in Dockerfile something like:
+
+```
+FROM ...
+
+... other stuff in Dockefile
+
+ENTRYPOINT ["npm", "start"]
+```
+
+So we swap the entrypoint for a shell script which first generates the file and then starts the app as before:
+
+```bash
+# start.sh file
+
+set -e
+# this is actually important to forward errors
+
+set -x
+# we can also add debug mode (optional)
+# that will print every command before executing in the pod log
+
+envprocessor --mask "^PUBLIC_" dist/preprocessed.js
+# every env var with the name starting with PUBLIC_ lands in dist/preprocessed.js
+# add --debug and --verbose flags to command above if you need more details
+
+# then we can just run our app as before
+npm run start
+```
+
+```
+ENTRYPOINT ["sh", "start.sh"]
+```
+
+The command line tool `envprocessor` exists in two implementations. They take the same options and the same [mask](#the-mask), and for the same environment generate byte for byte the same file, so pick the one which fits the place where the file has to be generated:
+
+|                           | TypeScript version                                 | Rust version                                                                                                            |
+| ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Documentation             | **[README_TS.md](README_TS.md)**                   | **[README_RUST.md](README_RUST.md)**                                                                                    |
+| Installation              | `npm install envprocessor`                         | one binary downloaded from the [release page](https://github.com/stopsopa/envprocessor/releases?q=rust-v&expanded=true) |
+| Needs at runtime          | node                                               | nothing                                                                                                                 |
+| Pick it when              | there is node where the app starts (a node server) | there is no node where the app starts (nginx serving static files, Go, Python, PHP... server)                           |
+| Adding synthetic env vars | `--enrichModule` (JavaScript module)               | `--enrichCommand` (shell command)                                                                                       |
+| Usable as a library       | yes: `import ... from "envprocessor/preprocessor"` | no                                                                                                                      |
+
+The library for the browser ([step 3](#step-3-read-the-variables-in-the-browser-library)) is the same in both cases, it only reads what the generated file defines.
+
+## TypeScript version, from npm
+
+```bash
+npm install envprocessor
+
+node node_modules/.bin/envprocessor --mask "^PUBLIC_" --verbose dist/preprocessed.js
+```
+
+Installation, all use cases and options: **[README_TS.md](README_TS.md)**
+
+## Rust version, a binary from the release page
+
+```bash
+# after downloading the binary for your platform from the release page
+envprocessor --mask "^PUBLIC_" --verbose dist/preprocessed.js
+```
+
+Installation (also in a Docker image), all use cases and options: **[README_RUST.md](README_RUST.md)**
+
+## The mask
+
+The mask is the same in both implementations: a regex tested against the **name** of each env var. Variables with matching names are exposed, nothing else is.
+
+```bash
+--mask "^PUBLIC_"                               # every env var starting with PUBLIC_
+--mask "/^public_/i"                            # wrapped in slashes, with flags
+--mask "^(PROJECT_NAME|MY_API_KEY)<dollar>"     # only env vars with exactly these names
+```
+
+Rules:
+
+- The dollar character is not allowed in the mask (the tool stops with an error), because the shell would try to expand it. Use `<dollar>` instead, it is replaced with the dollar character during processing.
+- It can be wrapped in slashes with flags: `/^TERM_.*<dollar>/i`.
+- Recommended shape - one group of prefixes and one group of exact names:
+
+  ```
+  /(^(PUBLIC_|FIREBASE_)|^(PROJECT_NAME|MY_API_KEY)<dollar>)/
+  ```
+
+  - `^(PUBLIC_|FIREBASE_)` - every env var starting with one of these prefixes
+  - `^(PROJECT_NAME|MY_API_KEY)<dollar>` - only env vars with exactly these names
+
+- Be careful to not leave a prefix inside of the group closed with `<dollar>` - `^(A<dollar>|^PROD_)<dollar>` will never match `PROD_HOSTNAME`.
+- The mask can also come from an env var injected into the pod (`--maskEnv NAME_OF_THE_ENV_VAR`), so what is exposed is decided by the environment, not by the image.
+
+Everything matching the mask is public: anybody who opens the page can read it. Be careful with broad masks.
+
+# Step 2: load it before the bundle
+
+The generated script have to be loaded before our bundled code assembled by given framework during build time, so like (just example):
 
 ```html
 <!DOCTYPE html>
@@ -65,70 +186,11 @@ This script have to be loaded before our bundled code assembled by given framewo
 </html>
 ```
 
-And in our code we can use library `envprocessor` which will pick up `window.process.env` and provide set of method to work with exported env vars in the browser:
+# Step 3: read the variables in the browser (library)
 
-```js
-import {
-  all,
-  get,
-  has,
-  getDefault,
-  getThrow,
-  getTrimmedThrow,
-  getValidatedThrow,
-  getDefaultIfInvalid,
-  getIntegerDefault,
-  getIntegerThrow,
-} from "envprocessor";
+In our code we can use library `envprocessor` which will pick up `window.process.env` and provide set of method to work with exported env vars in the browser.
 
-if (has("MY_ENV")) {
-  console.log(getThrow("MY_ENV"));
-} else {
-  console.log("MY_ENV not found");
-}
-```
-
-Above is safe to import into our bundled code.
-
-Important thing to understand is that natural point where building/generating `dist/preprocessed.js` have to happen is just before launching the app in the final environment (e.g. in the container or in the K8S pod).
-
-Normally our pod will be defined with entrypoint in Dockerfile something like:
-
-```
-FROM node:...
-
-... other stuff in Dockefile
-
-ENTRYPOINT ["npm", "start"]
-```
-
-In order to generate `dist/preprocessed.js` we would need to install `npm install envprocessor` (not as a devDependencies) and can create shell script in our project like:
-
-```bash
-# start.sh file
-
-set -e
-# this is actually important to forward errors
-
-set -x
-# we can also add debug mode (optional)
-# that will print every command before executing in the pod log
-
-node node_modules/.bin/envprocessor --mask "^TERM_" dist/preprocessed.js
-# add --debug and --verbose flags to command above if you need more details
-
-# then we can just run our app as before
-npm run start
-
-```
-
-Then we can swap our entrypoint in Dockerfile to:
-
-```
-ENTRYPOINT ["sh", "start.sh"]
-```
-
-# Install
+## Install
 
 ```bash
 
@@ -138,78 +200,11 @@ yarn add envprocessor
 
 ```
 
-# Try from CLI
+The library is needed no matter which implementation of the command line tool generated the file. It is safe to import into our bundled code.
 
-```bash
-
-# to see help and version
-npx envprocessor
-
-npx envprocessor --mask "^(TERM_|USER|HOME)" --verbose --debug \
-    --enrichModule node_modules/envprocessor/enrich.js var/preprocessed.js var/dist/prep.js
-# mask above is just an example, probably you will not want to expose USER env var ...
-# that will generate two files: var/preprocessed.js var/dist/prep.js
-# and will add some extra env vars by executing custom script
-# in this case it is node_modules/envprocessor/enrich.js
-# but you can use this one as an template and create your own
-
-# One can name these "added" env vars a "synthetic env vars".
-# Because it can be anything you like but those
-# will not exist in original backend environment as real pod env vars
-
-# the same way as you don't expose all env vars from the backend,
-# here you will have env vars which will only exist in the browser
-
-# you might also provide mask using env var injected into the pod during creation if you wish,
-# this way we have to just tell the tool which env var to use to get the mask like:
-
-export MASK="^(TERM_|USER|HOME)"
-npx envprocessor --maskEnv "MASK" --verbose --debug var/preprocessed.js
-
-# once you install envprocessor:
-npm install envprocessor
-
-# you can use it directly from node_modules
-
-# ESM
-node node_modules/.bin/envprocessor
-node node_modules/envprocessor/dist/esm/cli.js
-
-# CJS
-node node_modules/envprocessor/dist/cjs/cli.cjs
-
-# or register in package.json
-{
-  "scripts": {
-    "preprocessor": "envprocessor --mask '^(TERM_|USER|HOME)' --verbose --debug --enrichModule node_modules/envprocessor/enrich.js var/preprocessed.js var/dist/prep.js"
-  }
-}
-
-# and then run it (also you can use this style in start.sh above):
-npm run preprocessor
-
-# you can also process env vars from .env file using native --env-file or --env-file-if-exists
-# try to create .env file
-cat <<EEE > .env
-ENV_VAR_FROM_DOTENV="from .env file"
-EEE
-# and then run:
-node --env-file=.env node_modules/.bin/envprocessor --mask "^ENV_" --verbose var/from_env.js
-
-```
-
-# Script form - examples
-
-There is also way to create custom script where you can extend behaviour of envprocessor the way you like, see [examples](examples) directory.
-
-# Demo
-
-web example [/envprocessor/examples/index.html](https://stopsopa.github.io/envprocessor/examples/index.html) loading preprocessed.js into the browser context - just inspect it with chrome developer tools
-
-# Using from the project
+## Using from the project
 
 ```js
-
 // ESM
 import {
   all,
@@ -220,7 +215,6 @@ import {
   getTrimmedThrow,
   getValidatedThrow,
   getDefaultIfInvalid,
-
   getIntegerDefault,
   getIntegerThrow,
 } from "envprocessor";
@@ -235,24 +229,50 @@ const {
   getTrimmedThrow,
   getValidatedThrow,
   getDefaultIfInvalid,
-
   getIntegerDefault,
   getIntegerThrow,
 } = require("envprocessor");
 
-console.log(`get('USER') >${get("USER")}`);
+if (has("MY_ENV")) {
+  console.log(getThrow("MY_ENV"));
+} else {
+  console.log("MY_ENV not found");
+}
 
-# Methods description
+console.log(`get('USER') >${get("USER")}<`);
+```
+
+The same import works in node (there it reads `process.env`), so code shared between the server and the browser can use one way of reading env vars.
+
+## Methods description
 
 - `all()`: Returns a complete object containing all environment variables.
 - `get(key)`: Retrieves an environment variable if it exists, otherwise returns `undefined`.
 - `has(key)`: Checks if an environment variable exists.
 - `getDefault(key, defaultValue)`: Retrieves an environment variable or returns the specified `defaultValue` if not found.
-- `getThrow(key)`: Retrieves an environment variable or throws an error if it doesn't exist.
+- `getThrow(key, msg?)`: Retrieves an environment variable or throws an error if it doesn't exist (optionally with custom error message).
 - `getTrimmedThrow(key)`: Retrieves, trims, and throws an error if the variable is missing or empty after trimming.
 - `getValidatedThrow(key, validator)`: Retrieves and validates using a `RegExp` or a custom function. The validator function should return an error message `string` on failure, or `null`/`undefined` on success. It can also throw an error directly.
 - `getDefaultIfInvalid(key, defaultValue, validator)`: Retrieves and validates using a `RegExp` or a custom function. If validation fails (regex mismatch, function returns anything other than `null`/`undefined`, or function throws) or the variable is not found, it returns the specified `defaultValue`.
 - `getIntegerDefault(key, defaultValue)`: Retrieves as an integer, or returns `defaultValue` if not found or invalid.
 - `getIntegerThrow(key)`: Retrieves as an integer, throws if missing or invalid.
+- `mockEnv(map)`: Substitutes the env vars with a custom object, for tests.
 
+## Without a bundler
+
+`from "envprocessor"` works only in code processed by a bundler (esbuild, vite ...) or executed by node.
+Files loaded by the browser directly as native ESM (`<script type="module">`, no bundling) can't resolve bare `envprocessor` specifier.
+For these copy `node_modules/envprocessor/dist/esm/env.js` to publicly served directory (e.g. `public/env.js`) during build and import the same functions using relative path:
+
+```html
+<script src="/public/preprocessed.js"></script>
+<script type="module">
+  import { get } from "/public/env.js";
+
+  console.log(get("MY_ENV"));
+</script>
 ```
+
+# Demo
+
+web example [/envprocessor/examples/index.html](https://stopsopa.github.io/envprocessor/examples/index.html) loading preprocessed.js into the browser context - just inspect it with chrome developer tools

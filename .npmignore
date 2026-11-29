@@ -28,3 +28,7 @@ index.html
 /examples/
 server.js
 examples/preprocessed.js
+/rust/
+README_RUST.md
+/__linked/
+__linked.json

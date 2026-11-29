@@ -1,0 +1,21 @@
+[package]
+name = "envprocessor"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "envprocessor"
+path = "src/main.rs"
+
+[dependencies]
+# the mask: regex with lookahead and backreferences, to accept what the JavaScript RegExp of the
+# TypeScript implementation accepts
+fancy-regex = "0.20"
+
+# content of the generated file (the same shape JSON.stringify gives) and the answer of --enrichCommand.
+# preserve_order: variables stay in the order of the environment, like in the TypeScript implementation
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 3
+strip = true

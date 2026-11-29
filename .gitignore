@@ -13,3 +13,7 @@ yarn-error*
 yarn.lock
 examples/preprocessed.js
 *.tsbuildinfo
+# Rust implementation (rust/): build artifacts
+/rust/target/
+/rust/bin/
+/rust/dist/

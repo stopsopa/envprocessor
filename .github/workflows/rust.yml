@@ -1,0 +1,212 @@
+name: Rust binary - CI & Release
+
+# Everything about the Rust implementation of envprocessor (directory rust/), one run per push:
+#
+#   every push, every PR        test -> build-matrix
+#   push of a tag rust-vX.Y.Z   ... and then: release   (GitHub Release: binaries + SHA256SUMS.txt)
+#
+# Nothing is published when tests fail.
+#
+# The tag is created with rust/tag.sh (xx "rust publish"), see README_RUST.md -> Development.
+#
+# The npm package (TypeScript implementation) has its own workflow, tests.yml, and its own
+# tags vX.Y.Z created by semantic-release. Those tags don't start this workflow.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["rust-v*"]
+  pull_request:
+  workflow_dispatch:
+
+# nothing by default, every job asks for what it needs
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run of the older one.
+# Tags are never cancelled: each one is a release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  test:
+    name: Test on Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      # rust/tests/test002 compares the binary with the TypeScript implementation (dist/esm/cli.js)
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: npm ci
+        run: /bin/bash bash/swap-files-v2.sh package.json package.dev.json package-lock.json package-lock.dev.json -- npm ci
+
+      - name: Build TypeScript implementation
+        run: npm run build
+
+      - name: Compile binary
+        run: /bin/bash rust/compile.sh
+
+      # required: without dist/esm/cli.js the comparison fails instead of being skipped
+      - name: Run unit and E2E tests
+        timeout-minutes: 5
+        run: ENVPROCESSOR_PARITY=required /bin/bash rust/test.sh
+
+  build-matrix:
+    name: Build ${{ matrix.target }}
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        # artifact_name: name of the file in the release
+        # use_cross:     built in a container of https://github.com/cross-rs/cross (other architecture)
+        # run:           the runner can execute the result, so it is asked for --version
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            artifact_name: envprocessor-darwin-arm64
+            use_cross: false
+            run: true
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            artifact_name: envprocessor-linux-x64
+            use_cross: false
+            run: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            artifact_name: envprocessor-linux-arm64
+            use_cross: true
+            run: false
+          # static binaries: no libc of the system needed, they work in Alpine and in any other image
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            artifact_name: envprocessor-linux-x64-musl
+            use_cross: false
+            run: true
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            artifact_name: envprocessor-linux-arm64-musl
+            use_cross: true
+            run: false
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          workspaces: rust
+
+      - name: Install musl tools (if required)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      # a prebuilt binary: "cargo install cross" compiles it for minutes
+      - name: Install cross (if required)
+        if: matrix.use_cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      # Version is embedded only when a tag is built: tag rust-v0.1.0 gives version v0.1.0.
+      # Everything else is "dev".
+      - name: Build binary
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            export ENVPROCESSOR_VERSION="${TAG#rust-}"
+          fi
+          if [ "${{ matrix.use_cross }}" = "true" ]; then
+            # ENVPROCESSOR_VERSION reaches the container thanks to rust/Cross.toml
+            cross build --release --target ${{ matrix.target }}
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/envprocessor dist/${{ matrix.artifact_name }}
+          ls -la dist
+
+      - name: Check that the binary runs
+        if: matrix.run
+        run: |
+          set -e
+          dist/${{ matrix.artifact_name }} --version
+          TEST_ONE="one" dist/${{ matrix.artifact_name }} --mask "^TEST_" --debug --dryrun
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: rust/dist/${{ matrix.artifact_name }}
+
+  release:
+    name: Publish Release
+    needs: build-matrix
+    if: startsWith(github.ref, 'refs/tags/rust-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # needed for rust/changelog.md and rust/bash/release_notes.sh
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      # bare binaries of every target + SHA256SUMS.txt with the checksum of each of them.
+      # The same checksums are printed on the release page, in the download block of each binary
+      - name: Prepare release files and checksums
+        run: |
+          set -e
+          mkdir -p release-dist
+          find release-artifacts -type f -exec cp {} release-dist/ \;
+          cd release-dist
+          shasum -a 256 envprocessor-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          # what was just written has to verify
+          shasum -a 256 -c SHA256SUMS.txt
+          cd ..
+          /bin/bash rust/bash/release_notes.sh "${{ github.ref_name }}" "${{ github.repository }}" release-dist > release_notes.md
+          cat release_notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Rust binary ${{ github.ref_name }}
+          draft: false
+          body_path: release_notes.md
+          files: |
+            release-dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
