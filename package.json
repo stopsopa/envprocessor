@@ -6,7 +6,7 @@
   "description": "",
   "license": "MIT",
   "bin": {
-    "envprocessor": "./dist/esm/cli.js"
+    "envprocessor": "dist/esm/cli.js"
   },
   "types": "./dist/types/env.d.ts",
   "exports": {
@@ -27,6 +27,10 @@
     "build": "rm -rf dist && npm run build:cjs && npm run build:esm && /bin/bash .github/override.sh"
   },
   "homepage": "https://github.com/stopsopa/envprocessor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stopsopa/envprocessor.git"
+  },
   "dependencies": {
     "mkdirp": "^3.0.1"
   }

@@ -356,16 +356,13 @@ jobs:
           mv release-dist release_notes.md "${RUNNER_TEMP}/"
           npm pack --dry-run
 
+      # A version which is already on npm is skipped. When npm refuses to publish, the script
+      # prints the error of npm as it is and below it what to do (how to refresh NPM_TOKEN):
+      # in the log of this step, as an error annotation and in the summary of the run
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -e
-          if [ "$(npm view "envprocessor@${VERSION}" version 2> /dev/null)" = "${VERSION}" ]; then
-            echo "envprocessor@${VERSION} is already on npm, skipping (re-run of the job)"
-            exit 0
-          fi
-          npm publish --access public
+        run: /bin/bash bash/npm_publish.sh "${VERSION}"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

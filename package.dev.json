@@ -12,6 +12,10 @@
   },
   "license": "MIT",
   "homepage": "https://github.com/stopsopa/envprocessor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stopsopa/envprocessor.git"
+  },
   "dependencies": {
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
