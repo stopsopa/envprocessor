@@ -1,6 +1,5 @@
 [![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg)](https://www.typescriptlang.org/)
 [![Tests](https://github.com/stopsopa/envprocessor/actions/workflows/tests.yml/badge.svg)](https://github.com/stopsopa/envprocessor/actions/workflows/tests.yml)
-[![Rust binary](https://github.com/stopsopa/envprocessor/actions/workflows/rust.yml/badge.svg)](https://github.com/stopsopa/envprocessor/actions/workflows/rust.yml)
 [![npm version](https://badge.fury.io/js/envprocessor.svg)](https://badge.fury.io/js/envprocessor)
 [![npm version](https://shields.io/npm/v/envprocessor)](https://www.npmjs.com/package/envprocessor)
 [![NpmLicense](https://img.shields.io/npm/l/envprocessor.svg)](https://github.com/stopsopa/envprocessor/blob/master/LICENSE)
@@ -104,16 +103,18 @@ npm run start
 ENTRYPOINT ["sh", "start.sh"]
 ```
 
+Variables in the generated file are ordered by name (plain comparison of characters: uppercase letters first, then `_`, then lowercase), no matter in what order they are defined in the environment. The same environment always gives the same file.
+
 The command line tool `envprocessor` exists in two implementations. They take the same options and the same [mask](#the-mask), and for the same environment generate byte for byte the same file, so pick the one which fits the place where the file has to be generated:
 
-|                           | TypeScript version                                 | Rust version                                                                                                            |
-| ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Documentation             | **[README_TS.md](README_TS.md)**                   | **[README_RUST.md](README_RUST.md)**                                                                                    |
-| Installation              | `npm install envprocessor`                         | one binary downloaded from the [release page](https://github.com/stopsopa/envprocessor/releases?q=rust-v&expanded=true) |
-| Needs at runtime          | node                                               | nothing                                                                                                                 |
-| Pick it when              | there is node where the app starts (a node server) | there is no node where the app starts (nginx serving static files, Go, Python, PHP... server)                           |
-| Adding synthetic env vars | `--enrichModule` (JavaScript module)               | `--enrichCommand` (shell command)                                                                                       |
-| Usable as a library       | yes: `import ... from "envprocessor/preprocessor"` | no                                                                                                                      |
+|                           | TypeScript version                                 | Rust version                                                                                     |
+| ------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Documentation             | **[README_TS.md](README_TS.md)**                   | **[README_RUST.md](README_RUST.md)**                                                             |
+| Installation              | `npm install envprocessor`                         | one binary downloaded from the [release page](https://github.com/stopsopa/envprocessor/releases) |
+| Needs at runtime          | node                                               | nothing                                                                                          |
+| Pick it when              | there is node where the app starts (a node server) | there is no node where the app starts (nginx serving static files, Go, Python, PHP... server)    |
+| Adding synthetic env vars | `--enrichModule` (JavaScript module)               | `--enrichCommand` (shell command)                                                                |
+| Usable as a library       | yes: `import ... from "envprocessor/preprocessor"` | no                                                                                               |
 
 The library for the browser ([step 3](#step-3-read-the-variables-in-the-browser-library)) is the same in both cases, it only reads what the generated file defines.
 

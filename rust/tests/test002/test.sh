@@ -58,6 +58,9 @@ line two	tab" \
     TEST_LONG_NAME_OF_THE_VARIABLE="x" \
     PUBLIC_URL="https://example.com/?a=1&b=2" \
     test_lowercase="lower" \
+    TEST_="shorter name, defined after longer ones" \
+    TEST_A_B="underscore sorts after uppercase letters" \
+    TEST_AB="x" \
     TEST_MASK="/^(TEST_PLAIN|PUBLIC_URL)<dollar>/" \
     "${@}"
 }

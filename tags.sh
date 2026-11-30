@@ -1,21 +1,20 @@
-# Creates and pushes the next version tag of the Rust implementation of envprocessor.
-# The pushed tag starts the release (.github/workflows/rust.yml): binaries for all platforms and
-# SHA256SUMS.txt are built and published as a GitHub Release. The tag (without the "rust-"
-# prefix) is the version of the released binaries: tag rust-v0.1.0 -> envprocessor v0.1.0
+# Creates and pushes the next version tag vX.Y.Z of envprocessor.
+# The pushed tag starts the release (.github/workflows/tests.yml, job release). One release does both:
+#   - publishes the npm package (TypeScript implementation) with version X.Y.Z
+#   - builds the Rust binaries for all platforms (envprocessor --version -> envprocessor vX.Y.Z)
+#     and publishes them with SHA256SUMS.txt as GitHub Release vX.Y.Z
 #
-#   /bin/bash rust/tag.sh           choose patch / minor / major from a list (needs node)
-#   /bin/bash rust/tag.sh patch     rust-vx.y.Z+1
-#   /bin/bash rust/tag.sh minor     rust-vx.Y+1.0
-#   /bin/bash rust/tag.sh major     rust-vX+1.0.0
+#   /bin/bash tags.sh           choose patch / minor / major from a list (needs node)
+#   /bin/bash tags.sh patch     vx.y.Z+1
+#   /bin/bash tags.sh minor     vx.Y+1.0
+#   /bin/bash tags.sh major     vX+1.0.0
 #
-# The same through the menu: xx "rust publish" [patch|minor|major]
-# Before it: add section "## <new tag>" to rust/changelog.md, it becomes the top of the release page
-# (preview: xx "rust release notes preview" <new tag>).
+# The same through the menu: xx publish [patch|minor|major]
+# Before it: add section "## <new tag>" to changelog.md, it becomes the top of the release page
+# (preview: xx "release notes preview" <new tag>).
 #
-# Why "rust-v" and not just "v": tags vX.Y.Z of this repository belong to the npm package, they
-# are created by semantic-release (.github/workflows/tests.yml) which also takes the next version
-# of the package from them. A tag of the binary in the same namespace would change the version of
-# the next npm release. Only tags rust-vX.Y.Z are read and created here.
+# The version exists only as the tag: "version" in package.json is not maintained by hand, the
+# release job sets it from the tag right before npm publish.
 
 _SHELL="$(ps -p $$ -o comm=)"; # bash || sh || zsh
 _SHELL="$(basename ${_SHELL//-/})"
@@ -55,14 +54,14 @@ fi
 if [[ "${MODE}" != "patch" && "${MODE}" != "minor" && "${MODE}" != "major" ]]; then
   cat <<EEE
 ${YELLOW}Usage:${RESET}
-  /bin/bash rust/tag.sh patch
-  /bin/bash rust/tag.sh minor
-  /bin/bash rust/tag.sh major
+  /bin/bash tags.sh patch
+  /bin/bash tags.sh minor
+  /bin/bash tags.sh major
 
 ${CYAN}Options:${RESET}
-  patch  - Increment patch version (rust-vx.y.Z+1)
-  minor  - Increment minor version (rust-vx.Y+1.0)
-  major  - Increment major version (rust-vX+1.0.0)
+  patch  - Increment patch version (vx.y.Z+1)
+  minor  - Increment minor version (vx.Y+1.0)
+  major  - Increment major version (vX+1.0.0)
 EEE
   exit 1
 fi
@@ -137,8 +136,8 @@ EEE
   }
 fi
 
-# only tags of the binary, tags vX.Y.Z (npm package) are not touched
-PREFIX="rust-v"
+# tags rust-vX.Y.Z (old, separate releases of the binary) don't match
+PREFIX="v"
 
 LATEST_TAG="$(git tag -l --sort=v:refname | grep -E "^${PREFIX}[0-9]+\\.[0-9]+\\.[0-9]+\$" | tail -n 1)"
 
@@ -188,7 +187,7 @@ if [[ -z "$(git branch -r --contains HEAD 2> /dev/null)" ]]; then
 fi
 
 if ! grep -q "^## ${NEW_TAG}\$" "${_DIR}/changelog.md" 2> /dev/null; then
-  echo "${YELLOW}warning: no section '## ${NEW_TAG}' in rust/changelog.md, release page will have no description of changes${RESET}"
+  echo "${YELLOW}warning: no section '## ${NEW_TAG}' in changelog.md, release page will have no description of changes${RESET}"
 fi
 
 # What is about to happen on its own lines, and below it a separate line in reverse colors
@@ -196,7 +195,7 @@ fi
 cat <<EEE
 
 ${BOLD}About to create and push tag:${RESET} ${GREEN}${BOLD}${NEW_TAG}${RESET}
-${GRAY}(the pushed tag starts the release)${RESET}
+${GRAY}(the pushed tag starts the release: npm package + Rust binaries)${RESET}
 
 EEE
 

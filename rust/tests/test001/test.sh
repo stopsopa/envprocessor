@@ -22,7 +22,8 @@ esac
 
 source "${_DIR}/../_lib.sh"
 
-OUTPUT="$(env -i TEST_ONE="one" SECRET="hidden" TEST_TWO="two" "${BIN}" --mask "^TEST_" --verbose a.js deep/dir/b.js)"
+# given not in alphabetical order on purpose: the output is ordered by name
+OUTPUT="$(env -i TEST_TWO="two" SECRET="hidden" TEST_ONE="one" "${BIN}" --mask "^TEST_" --verbose a.js deep/dir/b.js)"
 CODE="${?}"
 
 same "exit code" "0" "${CODE}"

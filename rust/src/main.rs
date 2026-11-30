@@ -213,7 +213,6 @@ fn run(argv: &[String]) -> Result<(), String> {
         ));
     }
 
-    // in the order of the environment, like the TypeScript implementation
     let mut vars = output::Vars::new();
 
     for (name, value) in std::env::vars_os() {
@@ -231,6 +230,10 @@ fn run(argv: &[String]) -> Result<(), String> {
 
         vars = enrich::run(command, &vars)?;
     }
+
+    // ordered by name: the generated file and the report of --verbose don't depend on the order
+    // of the environment
+    let vars = output::sort_by_key(&vars);
 
     let content = output::produce_file_content(&vars)?;
 

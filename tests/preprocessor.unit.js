@@ -23,6 +23,7 @@ import {
   presentExtractedVariables,
   serializeInPrettierCompatibleWay,
   produceFileContent,
+  sortByKey,
   findWidestKeyLen,
   produceRegex,
   pickEnvironmentVariables,
@@ -151,12 +152,23 @@ abc  : 'd'`,
   env: {
     "a": "b",
     "ab": "c",
-    "abcd": "e",
-    "abc": "d"
+    "abc": "d",
+    "abcd": "e"
   }
 };
 `,
     );
+  });
+
+  it("sortByKey", async () => {
+    // plain sort(): uppercase, then underscore, then lowercase. The input is not modified
+    const obj = { b: "1", _A: "2", B: "3", A_B: "4", AB: "5", A: "6" };
+
+    const result = sortByKey(obj);
+
+    expect(Object.keys(result)).toEqual(["A", "AB", "A_B", "B", "_A", "b"]);
+    expect(Object.keys(obj)).toEqual(["b", "_A", "B", "A_B", "AB", "A"]);
+    expect(result).toEqual(obj);
   });
   describe("saveToFile", () => {
     beforeEach(() => {

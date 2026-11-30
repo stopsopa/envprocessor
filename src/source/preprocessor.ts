@@ -78,7 +78,27 @@ export function presentExtractedVariables(obj: Record<string, any>, indent = 2):
 }
 
 /**
- * Produces file content with environment variables
+ * Returns new object with the same entries ordered by key.
+ *
+ * Plain sort() on purpose (comparison of UTF-16 code units, uppercase before lowercase): it doesn't
+ * depend on the locale, so the same variables always give the same file.
+ * The Rust implementation (rust/src/output.rs sort_by_key) orders exactly the same way.
+ */
+export function sortByKey<T>(obj: Record<string, T>): Record<string, T> {
+  return Object.keys(obj)
+    .sort()
+    .reduce(
+      (acc, key) => {
+        acc[key] = obj[key];
+
+        return acc;
+      },
+      {} as Record<string, T>,
+    );
+}
+
+/**
+ * Produces file content with environment variables, ordered by name
  */
 export function produceFileContent(
   obj: Record<string, string>,
@@ -89,7 +109,7 @@ export function produceFileContent(
 `;
   },
 ): string {
-  return template(obj);
+  return template(sortByKey(obj));
 }
 
 /**

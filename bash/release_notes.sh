@@ -1,23 +1,26 @@
-# Body of the GitHub Release page of the Rust implementation (markdown), printed on stdout.
+# Body of the GitHub Release page (markdown), printed on stdout.
+# One release = the npm package (TypeScript implementation) + the Rust binaries, both with the
+# version of the tag.
 #
-#   /bin/bash rust/bash/release_notes.sh <tag> <owner/repository> <directory with release files>
+#   /bin/bash bash/release_notes.sh <tag> <owner/repository> <directory with release files>
 #
 # example (from the root of the project):
-#   /bin/bash rust/bash/release_notes.sh rust-v0.1.0 stopsopa/envprocessor release-dist > release_notes.md
+#   /bin/bash bash/release_notes.sh v1.12.0 stopsopa/envprocessor release-dist > release_notes.md
 #
 # The directory has to contain SHA256SUMS.txt (lines "<hash>  <file>", what "shasum -a 256" prints)
 # covering every binary of the release (envprocessor-*).
 #
 # The body consists of:
-#   1. section "## <tag>" of rust/changelog.md (skipped when there is no such section)
-#   2. for each binary a block of commands: download + verify its sha256 checksum.
+#   1. section "## <tag>" of changelog.md (skipped when there is no such section)
+#   2. how to install this version from npm
+#   3. for each binary a block of commands: download + verify its sha256 checksum.
 #      The file lands in a new temporary directory (the block starts with cd to it) as
 #      "envprocessor", README_RUST.md (Install -> 2. Install) continues from there
-#   3. Dockerfile lines with the checksum, for the static (musl) binaries
-#   4. table of checksums of all files
+#   4. Dockerfile lines with the checksum, for the static (musl) binaries
+#   5. table of checksums of all files
 #
-# Used by .github/workflows/rust.yml (job release). To see the result before a release:
-#   xx "rust release notes preview" [tag]
+# Used by .github/workflows/tests.yml (job release). To see the result before a release:
+#   xx "release notes preview" [tag]
 
 _SHELL="$(ps -p $$ -o comm=)"; # bash || sh || zsh
 _SHELL="$(basename ${_SHELL//-/})"
@@ -35,15 +38,14 @@ case ${_SHELL} in
     ;;
 esac
 
-# rust/ directory
-_RUST="$(cd "${_DIR}/.." && pwd)"
+_ROOT="$(cd "${_DIR}/.." && pwd)"
 
 TAG="${1}"
 REPOSITORY="${2}"
 DIST="${3}"
 
 if [[ -z "${TAG}" || -z "${REPOSITORY}" || -z "${DIST}" ]]; then
-  echo "${0} error: usage: /bin/bash rust/bash/release_notes.sh <tag> <owner/repository> <directory> - got TAG=>${TAG}< REPOSITORY=>${REPOSITORY}< DIST=>${DIST}<" >&2
+  echo "${0} error: usage: /bin/bash bash/release_notes.sh <tag> <owner/repository> <directory> - got TAG=>${TAG}< REPOSITORY=>${REPOSITORY}< DIST=>${DIST}<" >&2
   exit 1
 fi
 
@@ -56,14 +58,17 @@ fi
 
 BASE="https://github.com/${REPOSITORY}/releases/download/${TAG}"
 README="https://github.com/${REPOSITORY}/blob/main/README_RUST.md"
+README_TS="https://github.com/${REPOSITORY}/blob/main/README_TS.md"
+# tag v1.12.0 -> version of the npm package 1.12.0
+VERSION="${TAG#v}"
 
 # 1. everything between "## <tag>" and the next "## " heading
 CHANGES=""
-if [[ -f "${_RUST}/changelog.md" ]]; then
+if [[ -f "${_ROOT}/changelog.md" ]]; then
   CHANGES="$(awk -v tag="${TAG}" '
     /^## / { found = ($2 == tag); next }
     found { print }
-  ' "${_RUST}/changelog.md")"
+  ' "${_ROOT}/changelog.md")"
 fi
 
 if [[ -n "${CHANGES//[[:space:]]/}" ]]; then
@@ -74,9 +79,17 @@ EEE
 fi
 
 cat <<EEE
-### Installation & Checksum Verification
+### npm package (TypeScript implementation, needs node)
 
-This is a release of the **Rust implementation** of envprocessor: one binary, no node needed. (The npm package has its own releases, tags \`vX.Y.Z\`.)
+\`\`\`bash
+npm install envprocessor@${VERSION}
+\`\`\`
+
+Documentation: [README_TS.md](${README_TS})
+
+### Binary (Rust implementation, no node needed): Installation & Checksum Verification
+
+The same command line tool as one file without dependencies, \`envprocessor --version\` prints \`envprocessor ${TAG}\`.
 
 Pick the block of your platform. It creates a new temporary directory, downloads the binary there as \`envprocessor\` and verifies its checksum. Stay in that directory (the same terminal) for the next step.
 Then go back to [README_RUST.md → Install → 2. Install](${README}#2-install) to move it to its place.
@@ -85,7 +98,7 @@ For a Docker image see [Dockerfile](#dockerfile) below.
 
 EEE
 
-# 2. one block of commands for one binary
+# 3. one block of commands for one binary
 function block {
   local FILE="${1}"
   local HASH="${2}"
@@ -133,7 +146,7 @@ while read -r HASH FILE; do
   fi
 done < "${SUMS}"
 
-# 3. Dockerfile, only when the release has the static binaries
+# 4. Dockerfile, only when the release has the static binaries
 MUSL_X64="$(awk '$2 == "envprocessor-linux-x64-musl" { print $1 }' "${SUMS}")"
 MUSL_ARM64="$(awk '$2 == "envprocessor-linux-arm64-musl" { print $1 }' "${SUMS}")"
 
@@ -160,7 +173,7 @@ How to use it in the entrypoint: [README_RUST.md → Docker](${README}#docker).
 EEE
 fi
 
-# 4. table of checksums
+# 5. table of checksums
 cat <<EEE
 ### SHA-256 Checksums
 

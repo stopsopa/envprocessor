@@ -197,31 +197,31 @@ npm run build
 `,
       description: `npm run build + compile, then cargo test and rust/tests/test*/test.sh (test002 compares the binary with dist/esm/cli.js)  [rust/test.sh]`,
     },
-    [`rust release notes preview`]: {
+    [`release notes preview`]: {
       command: `
 set -e
 
-TAG="\${1:-rust-v0.0.0}"
+TAG="\${1:-v0.0.0}"
 
 BIN="\$(/bin/bash rust/compile.sh 2> /dev/null)"
 
-# the same shape the release job gives to rust/bash/release_notes.sh: binaries + SHA256SUMS.txt
+# the same shape the release job gives to bash/release_notes.sh: binaries + SHA256SUMS.txt
 TMP="\$(mktemp -d)"
 cp "\${BIN}" "\${TMP}/envprocessor-local-build"
 (cd "\${TMP}" && shasum -a 256 envprocessor-* > SHA256SUMS.txt)
 
-/bin/bash rust/bash/release_notes.sh "\${TAG}" stopsopa/envprocessor "\${TMP}"
+/bin/bash bash/release_notes.sh "\${TAG}" stopsopa/envprocessor "\${TMP}"
 
 rm -rf "\${TMP:?}"
 `,
-      description: `print the body of the github release page of the Rust binary. Optional argument: tag, to see its section of rust/changelog.md, e.g. xx "rust release notes preview" rust-v0.1.0`,
+      description: `print the body of the github release page. Optional argument: tag, to see its section of changelog.md, e.g. xx "release notes preview" v1.12.0  [bash/release_notes.sh]`,
     },
-    [`rust publish`]: {
+    [`publish`]: {
       command: `
 set -e
-/bin/bash rust/tag.sh "\$@"
+/bin/bash tags.sh "\$@"
 `,
-      description: `create and push new tag rust-vX.Y.Z (choose patch / minor / major, or: xx "rust publish" patch), github actions will build and publish the release of the Rust binary  [rust/tag.sh]`,
+      description: `create and push new tag vX.Y.Z (choose patch / minor / major, or: xx publish patch), github actions will then publish the npm package and the Rust binaries as one release  [tags.sh]`,
     },
     ...setup,
   };

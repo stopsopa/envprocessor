@@ -32,3 +32,5 @@ examples/preprocessed.js
 README_RUST.md
 /__linked/
 __linked.json
+changelog.md
+tags.sh

@@ -11,7 +11,7 @@
 # stderr: everything else (progress, errors)
 #
 # Needs cargo (https://rustup.rs). Binaries of a release are not built with this script but by
-# .github/workflows/rust.yml, for all platforms.
+# .github/workflows/tests.yml, for all platforms.
 
 _SHELL="$(ps -p $$ -o comm=)"; # bash || sh || zsh
 _SHELL="$(basename ${_SHELL//-/})"

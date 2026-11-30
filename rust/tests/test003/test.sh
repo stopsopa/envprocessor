@@ -63,7 +63,7 @@ OUTPUT="$(env -i TEST_ONE="one" "${BIN}" --mask "^TEST_<dollar>" --debug)" || fa
 [[ "${OUTPUT}" == *"final mask after transforming to regex is >/^TEST_\$/<"* ]] || fail "--debug: final mask not printed >${OUTPUT}<"
 [[ "${OUTPUT}" == *"final processed.js file content: >window.process = {"* ]] || fail "--debug: content not printed >${OUTPUT}<"
 
-# ---- --enrichCommand: gets json on stdin, its stdout is the final set
+# ---- --enrichCommand: gets json on stdin, its stdout is the final set (ordered by name afterwards)
 
 cat <<'EEE' > enrich.sh
 # adds one variable to the json object it gets on stdin: {"A":"b"} -> {"A":"b","EXTRA_ENV":"..."}
@@ -75,8 +75,8 @@ env -i TEST_ONE="one" SOURCE_OF_EXTRA="enrich.sh" "${BIN}" --mask "^TEST_" --enr
 
 same "--enrichCommand: content of enrich.js" 'window.process = {
   env: {
-    "TEST_ONE": "one",
-    "EXTRA_ENV": "from enrich.sh"
+    "EXTRA_ENV": "from enrich.sh",
+    "TEST_ONE": "one"
   }
 };' "$(cat enrich.js)"
 
@@ -84,8 +84,8 @@ env -i TEST_ONE="one" SOURCE_OF_EXTRA="env" ENRICH="/bin/sh enrich.sh" "${BIN}" 
 
 same "--enrichCommandEnv: content of enrich_env.js" 'window.process = {
   env: {
-    "TEST_ONE": "one",
-    "EXTRA_ENV": "from env"
+    "EXTRA_ENV": "from env",
+    "TEST_ONE": "one"
   }
 };' "$(cat enrich_env.js)"
 

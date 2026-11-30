@@ -38,11 +38,25 @@ pub fn serialize_in_prettier_compatible_way(
         .join("\n"))
 }
 
-/// Content of the generated file (preprocessed.js)
+/// The same entries ordered by key.
+///
+/// Compared the way sort() of JavaScript does it (UTF-16 code units, uppercase before lowercase),
+/// so both implementations give the same order for any name. Port of sortByKey().
+pub fn sort_by_key(vars: &Vars) -> Vars {
+    let mut list: Vec<(&String, &Value)> = vars.iter().collect();
+
+    list.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+
+    list.into_iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// Content of the generated file (preprocessed.js), variables ordered by name
 pub fn produce_file_content(vars: &Vars) -> Result<String, String> {
     Ok(format!(
         "window.process = {{\n  env: {}\n}};\n",
-        serialize_in_prettier_compatible_way(vars, 2)?
+        serialize_in_prettier_compatible_way(&sort_by_key(vars), 2)?
     ))
 }
 
@@ -155,11 +169,30 @@ mod tests {
     fn file_content() {
         assert_eq!(
             produce_file_content(&abcd()).unwrap(),
-            "window.process = {\n  env: {\n    \"a\": \"b\",\n    \"ab\": \"c\",\n    \"abcd\": \"e\",\n    \"abc\": \"d\"\n  }\n};\n"
+            "window.process = {\n  env: {\n    \"a\": \"b\",\n    \"ab\": \"c\",\n    \"abc\": \"d\",\n    \"abcd\": \"e\"\n  }\n};\n"
         );
         assert_eq!(
             produce_file_content(&Vars::new()).unwrap(),
             "window.process = {\n  env: {}\n};\n"
+        );
+    }
+
+    #[test]
+    fn sorted_like_javascript() {
+        // uppercase before underscore before lowercase, U+FF5E before the emoji (UTF-16 code units)
+        let sorted = sort_by_key(&vars(&[
+            ("b", ""),
+            ("\u{1F680}", ""),
+            ("_A", ""),
+            ("B", ""),
+            ("\u{FF5E}", ""),
+            ("A_B", ""),
+            ("AB", ""),
+            ("A", ""),
+        ]));
+        assert_eq!(
+            sorted.keys().collect::<Vec<_>>(),
+            ["A", "AB", "A_B", "B", "_A", "b", "\u{1F680}", "\u{FF5E}"]
         );
     }
 

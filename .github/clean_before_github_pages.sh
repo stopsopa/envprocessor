@@ -56,6 +56,10 @@ rm -rf README.md
 rm -rf release.config.js
 rm -rf testall.sh
 rm -rf yarn.lock
+# symlinks to other repositories of the author, they point nowhere in CI and tar of
+# actions/upload-pages-artifact fails on them ("File removed before we read it")
+rm -rf __linked
+rm -rf __linked.json
 
 (
     /bin/bash jasmine/clean_node_modules.sh 

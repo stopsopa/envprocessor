@@ -41,9 +41,9 @@ For a Docker image go straight to [Docker](#docker).
 
 ## 1. Download and verify
 
-Go to [GitHub Releases](https://github.com/stopsopa/envprocessor/releases?q=rust-v&expanded=true), open the release you want (the latest `Rust binary rust-vX.Y.Z` normally) and run the block of your platform. It creates a new temporary directory, `cd`s into it, downloads the binary there as `envprocessor` and verifies its sha256 checksum.
+Go to [GitHub Releases](https://github.com/stopsopa/envprocessor/releases), open the release you want (the latest normally) and run the block of your platform. It creates a new temporary directory, `cd`s into it, downloads the binary there as `envprocessor` and verifies its sha256 checksum.
 
-Releases named `Rust binary rust-vX.Y.Z` are the ones of this binary. Releases `vX.Y.Z` on the same page belong to the npm package, they have no binaries.
+The binary and the [npm package](README_TS.md) are released together under the same version, so `envprocessor v1.12.0` from the release page and `envprocessor@1.12.0` from npm behave the same. Releases `v1.11.2` and older are from before the binary existed: they have no files to download.
 
 The verification has to end with `envprocessor: OK`. Then come back here, **in the same terminal** (you are in the directory with the downloaded file).
 
@@ -113,9 +113,9 @@ Every release page has ready `ADD` lines for it, with the checksum of that relea
 ```dockerfile
 FROM nginx:alpine
 
-# copy both values from the release page: the checksum and the url (here rust-v0.1.0, x64)
+# copy both values from the release page: the checksum and the url (here v1.12.0, x64)
 ADD --checksum=sha256:<sha256 of envprocessor-linux-x64-musl from the release page> --chmod=755 \
-  https://github.com/stopsopa/envprocessor/releases/download/rust-v0.1.0/envprocessor-linux-x64-musl \
+  https://github.com/stopsopa/envprocessor/releases/download/v1.12.0/envprocessor-linux-x64-musl \
   /usr/local/bin/envprocessor
 
 COPY dist /usr/share/nginx/html
@@ -350,61 +350,64 @@ There is no self update: repeat [Install](#install) with a newer release, the ne
 
 # Development
 
-The source is in the directory [rust](rust) of this repository. Needs [cargo](https://rustup.rs); node only for the comparison with the TypeScript version (`rust/tests/test002`) and for the picker of `rust/tag.sh`.
+The source is in the directory [rust](rust) of this repository. Needs [cargo](https://rustup.rs); node only for the comparison with the TypeScript version (`rust/tests/test002`) and for the picker of `tags.sh`.
 
 ```
 rust/src/main.rs              the flow, help page (the top comment describes the layout of src/)
 rust/compile.sh               builds rust/bin/<arch>/envprocessor for this machine, version "dev"
 rust/test.sh                  cargo test + rust/tests/test*/test.sh
 rust/tests/                   end to end tests of the compiled binary, each described at its top
-rust/changelog.md             one section per release, copied to the release page
-rust/tag.sh                   creates and pushes the next tag rust-vX.Y.Z = starts the release
-rust/bash/release_notes.sh    generates the body of the release page (download blocks, checksums)
-.github/workflows/rust.yml    CI and the release
+changelog.md                  one section per release, copied to the release page
+tags.sh                       creates and pushes the next tag vX.Y.Z = starts the release
+bash/release_notes.sh         generates the body of the release page (download blocks, checksums)
+.github/workflows/tests.yml   CI and the release
 ```
 
 All of it is in the [xx](https://github.com/stopsopa/xx) menu of the repository (`xx.ts`):
 
 ```sh
-xx "rust compile"                               # /bin/bash rust/compile.sh
-xx "rust test"                                  # npm run build + compile + /bin/bash rust/test.sh
-xx "rust release notes preview" rust-v0.1.0     # body of the release page, without releasing
-xx "rust publish"                               # /bin/bash rust/tag.sh
+xx "rust compile"                       # /bin/bash rust/compile.sh
+xx "rust test"                          # npm run build + compile + /bin/bash rust/test.sh
+xx "release notes preview" v1.12.0      # body of the release page, without releasing
+xx publish                              # /bin/bash tags.sh
 ```
 
 ## CI
 
-`.github/workflows/rust.yml`, one run per push:
+`.github/workflows/tests.yml`, one run per push, for both implementations:
 
-| Pushed              | Jobs                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------- |
-| any branch, any PR  | `test` → `build-matrix` (tests on Linux x64, then binaries for all platforms to prove they build) |
-| a tag `rust-vX.Y.Z` | the same, and after `build-matrix`: `release` (GitHub Release)                                    |
+| Pushed             | Jobs                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| any branch, any PR | `test` (TypeScript: node 18, 20, 22), `rust-test` → `build-matrix` (binaries for all platforms, to prove they build), `github-pages` |
+| a tag `vX.Y.Z`     | `test`, `rust-test` → `build-matrix`, and when all of them passed: `release`                                                         |
 
-Nothing is published when tests fail.
+Nothing is published when anything fails.
 
 ## Creating a release
 
-A release is created only by a pushed tag `rust-vX.Y.Z`:
+One release publishes both implementations with the same version: the npm package and the binaries. It is created only by a pushed tag `vX.Y.Z`:
 
-1. Add section `## rust-vX.Y.Z` for the new version to `rust/changelog.md` and commit it. The release workflow copies that section to the top of the release page.
+1. Add section `## vX.Y.Z` for the new version to `changelog.md` and commit it. The release workflow copies that section to the top of the release page.
 
-2. Preview the release page if you like: `xx "rust release notes preview" rust-vX.Y.Z`
+2. Preview the release page if you like: `xx "release notes preview" vX.Y.Z`
 
 3. Create and push the tag:
 
    ```sh
-   xx "rust publish"              # choose patch / minor / major from a list
-   /bin/bash rust/tag.sh patch    # or directly: patch, minor, major
+   xx publish                     # choose patch / minor / major from a list
+   /bin/bash tags.sh patch        # or directly: patch, minor, major
    ```
 
-   It takes the highest existing `rust-vX.Y.Z` tag and increments it (the very first one is `rust-v0.0.1`, `rust-v0.1.0` or `rust-v1.0.0`). Before asking for confirmation it warns when: there are uncommitted changes (they will not be in the release), current commit is not pushed, `rust/changelog.md` has no section for the new tag.
+   It takes the highest existing `vX.Y.Z` tag and increments it. Before asking for confirmation it warns when: there are uncommitted changes (they will not be in the release), current commit is not pushed, `changelog.md` has no section for the new tag.
 
 What happens next, in GitHub Actions:
 
-1. Tests, then binaries for all five platforms are compiled. The tag without `rust-` is embedded as the version (`envprocessor --version` → `envprocessor v0.1.0`).
+1. Tests of both implementations, then binaries for all five platforms are compiled. The tag is embedded as the version (`envprocessor --version` → `envprocessor v1.12.0`).
 2. `SHA256SUMS.txt` is generated: sha256 checksum of every binary.
-3. `rust/bash/release_notes.sh` generates the release page: the section from `rust/changelog.md`, for each binary a block of commands downloading it and verifying its checksum, `ADD --checksum=...` lines for a Dockerfile and the table of all checksums.
-4. The GitHub Release `Rust binary rust-vX.Y.Z` is published with the binaries and `SHA256SUMS.txt` attached.
+3. `bash/release_notes.sh` generates the release page: the section from `changelog.md`, how to install from npm, for each binary a block of commands downloading it and verifying its checksum, `ADD --checksum=...` lines for a Dockerfile and the table of all checksums.
+4. The npm package is built and published with the version of the tag (`version` in `package.json` is not maintained by hand, the tag is the version).
+5. The GitHub Release `vX.Y.Z` is published with the binaries and `SHA256SUMS.txt` attached.
 
-Why the tags are `rust-vX.Y.Z` and not `vX.Y.Z`: tags `vX.Y.Z` belong to the npm package. They are created by semantic-release (`.github/workflows/tests.yml`), which also computes the next version of the package from them, so a tag of the binary in the same namespace would change the next npm release. The two version lines are independent.
+When a step of `release` fails (an expired npm token for example), fix the cause and re-run the job: a version which is already on npm is skipped.
+
+Publishing to npm needs one of: a [Trusted Publisher](https://docs.npmjs.com/trusted-publishers) configured on npmjs.com for this repository and the workflow file `tests.yml` (nothing to keep secret, nothing expires), or the repository secret `NPM_TOKEN`.

@@ -30,6 +30,7 @@ import {
   produceRegex,
   pickEnvironmentVariables,
   produceFileContent,
+  sortByKey,
   debugString,
   getCredit,
   th,
@@ -193,6 +194,9 @@ ${getCredit()}
       throw th(`Failed to load or execute enrichModule: ${typedError.message}`);
     }
   }
+
+  // ordered by name: the generated file and the report of --verbose don't depend on the order of the environment
+  envVarFiltered = sortByKey(envVarFiltered);
 
   const content = produceFileContent(envVarFiltered);
 
